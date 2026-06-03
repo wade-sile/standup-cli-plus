@@ -1,0 +1,43 @@
+[build-system]
+requires = ["setuptools>=68.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "standup-cli"
+version = "0.2.0"
+description = "Generate daily standup summaries from your git commits. Optionally polish with LLM."
+readme = "README.md"
+license = {text = "MIT"}
+authors = [{name = "Your Name", email = "you@example.com"}]
+keywords = ["git", "standup", "cli", "productivity", "developer-tools"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Software Development :: Version Control :: Git",
+]
+requires-python = ">=3.10"
+dependencies = [
+    "gitpython>=3.1.40",
+    "rich>=13.7.0",
+    "click>=8.1.7",
+    "python-dateutil>=2.8.2",
+]
+
+[project.optional-dependencies]
+llm = ["openai>=1.12.0"]
+
+[project.scripts]
+standup = "standup.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/yourname/standup-cli"
+Repository = "https://github.com/yourname/standup-cli"
+
+[tool.setuptools.packages.find]
+include = ["standup*"]
