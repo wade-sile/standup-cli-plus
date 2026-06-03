@@ -63,6 +63,11 @@ console = Console()
     help="Scan for risky commits: late-night, Friday evening, oversized diffs, reverts, sensitive files.",
 )
 @click.option(
+    "-a", "--author",
+    default=None,
+    help="Filter commits by author name (supports git's --author patterns).",
+)
+@click.option(
     "--dry-run",
     is_flag=True,
     help="List repos found without generating a standup.",
@@ -82,6 +87,7 @@ def cli(
     model: str | None,
     weekly: bool,
     risk: bool,
+    author: str | None,
     dry_run: bool,
     output: str | None,
 ) -> None:
@@ -110,7 +116,7 @@ def cli(
 
     # Detailed mode needed when risk detection is on (for sensitive file checking)
     detailed = risk
-    reports = scan_all(root, since_hours=since_hours, max_depth=depth, detailed=detailed)
+    reports = scan_all(root, since_hours=since_hours, max_depth=depth, detailed=detailed, author=author or "")
 
     if dry_run:
         if not reports:

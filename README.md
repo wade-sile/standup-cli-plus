@@ -45,6 +45,7 @@ standup --weekly --risk          # weekly + risk alerts
 standup                          # last 24h, current dir
 standup -d ~/projects -w 8       # last 8h, scan ~/projects
 standup -m                       # Markdown output
+standup -a "张三"                 # filter by author
 standup -o standup.md            # save to file
 ```
 
@@ -234,6 +235,7 @@ Options:
   --model TEXT         LLM model name (default: gpt-4o-mini)
   --weekly             Generate structured weekly report (groups by day)
   --risk               Scan for risky commits and append alerts
+  -a, --author TEXT    Filter commits by author (git log --author pattern)
   --dry-run            List repos found without generating a report
   -o, --output PATH    Write output to file instead of stdout
   -V, --version        Show version
@@ -245,6 +247,7 @@ Options:
 ```bash
 # Daily workflow
 standup                                        # quick check-in
+standup -a "张三"                              # your own commits
 standup -m | pbcopy                           # copy to clipboard for Slack
 
 # Weekly workflow

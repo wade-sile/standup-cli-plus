@@ -1,6 +1,5 @@
 """Git commit scanner — collects your work from the last 24 hours."""
 
-import os
 import subprocess
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -28,23 +27,27 @@ class RepoReport(NamedTuple):
     latest: datetime | None
 
 
-def _get_changed_files(repo: Path, commit_hash: str) -> list[str]:
-    """Get the list of files changed in a specific commit."""
+def _git(*args: str, cwd: str | Path, timeout: int = 15) -> subprocess.CompletedProcess | None:
+    """Run a git command with UTF-8 encoding. Returns None on failure."""
     try:
-        result = subprocess.run(
-            [
-                "git", "-C", str(repo), "diff-tree",
-                "--no-commit-id", "--name-only", "-r", commit_hash,
-            ],
+        return subprocess.run(
+            ["git", "-C", str(cwd), *args],
             capture_output=True,
             text=True,
-            timeout=10,
+            encoding="utf-8",
+            errors="replace",
+            timeout=timeout,
         )
-        if result.returncode != 0:
-            return []
-        return [f for f in result.stdout.strip().splitlines() if f]
     except (subprocess.TimeoutExpired, OSError):
+        return None
+
+
+def _get_changed_files(repo: Path, commit_hash: str) -> list[str]:
+    """Get the list of files changed in a specific commit."""
+    result = _git("diff-tree", "--no-commit-id", "--name-only", "-r", commit_hash, cwd=repo, timeout=10)
+    if result is None or result.returncode != 0 or not result.stdout:
         return []
+    return [f for f in result.stdout.strip().splitlines() if f]
 
 
 def find_git_repos(root: str | Path = ".", max_depth: int = 3) -> list[Path]:
@@ -72,40 +75,31 @@ def find_git_repos(root: str | Path = ".", max_depth: int = 3) -> list[Path]:
     return repos
 
 
-def _run_git_log(repo: Path, since: datetime) -> list[str]:
-    """Run `git log` in `repo` and return raw lines."""
-    try:
-        result = subprocess.run(
-            [
-                "git", "-C", str(repo), "log",
-                "--all",
-                f"--since={since.isoformat()}",
-                "--format=%H%n%an%n%aI%n%s",
-                "--shortstat",
-            ],
-            capture_output=True,
-            text=True,
-            timeout=15,
-        )
-        if result.returncode != 0:
-            return []
-        return result.stdout.strip().splitlines()
-    except (subprocess.TimeoutExpired, OSError):
+def _run_git_log(repo: Path, since: datetime, author: str = "") -> list[str]:
+    """Run `git log` in `repo` and return raw lines.
+
+    If `author` is provided, filters to commits by that author (git log --author).
+    """
+    args = [
+        "log", "--all",
+        f"--since={since.isoformat()}",
+        "--format=%H%n%an%n%aI%n%s",
+        "--shortstat",
+    ]
+    if author:
+        args.append(f"--author={author}")
+    result = _git(*args, cwd=repo, timeout=15)
+    if result is None or result.returncode != 0 or not result.stdout:
         return []
+    return result.stdout.strip().splitlines()
 
 
 def _get_branch(repo: Path) -> str:
     """Get the current branch name of a repo."""
-    try:
-        result = subprocess.run(
-            ["git", "-C", str(repo), "branch", "--show-current"],
-            capture_output=True,
-            text=True,
-            timeout=5,
-        )
-        return result.stdout.strip() or "unknown"
-    except (subprocess.TimeoutExpired, OSError):
+    result = _git("branch", "--show-current", cwd=repo, timeout=5)
+    if result is None or not result.stdout:
         return "unknown"
+    return result.stdout.strip() or "unknown"
 
 
 def _parse_shortstat(line: str) -> tuple[int, int, int]:
@@ -123,15 +117,21 @@ def _parse_shortstat(line: str) -> tuple[int, int, int]:
     return files, insertions, deletions
 
 
-def scan_repo(repo: Path, since: datetime, detailed: bool = False) -> RepoReport:
+def scan_repo(
+    repo: Path,
+    since: datetime,
+    detailed: bool = False,
+    author: str = "",
+) -> RepoReport:
     """Scan a single repo for commits since `since`.
 
     When `detailed=True`, also collects changed file paths for each commit
     (used by risk detection to flag sensitive files).
+    When `author` is provided, filters to commits by that author.
     """
     repo_name = repo.name
     branch = _get_branch(repo)
-    lines = _run_git_log(repo, since)
+    lines = _run_git_log(repo, since, author=author)
 
     commits: list[Commit] = []
     i = 0
@@ -199,18 +199,20 @@ def scan_all(
     since_hours: int = 24,
     max_depth: int = 3,
     detailed: bool = False,
+    author: str = "",
 ) -> list[RepoReport]:
     """Scan all repos under `root` for commits in the last `since_hours`.
 
     When `detailed=True`, also collects changed file paths for each commit
     (used by risk detection to flag sensitive files).
+    When `author` is provided, filters to commits by that author.
     """
     since = datetime.now() - timedelta(hours=since_hours)
     repos = find_git_repos(root, max_depth)
 
     reports: list[RepoReport] = []
     for repo in repos:
-        report = scan_repo(repo, since, detailed=detailed)
+        report = scan_repo(repo, since, detailed=detailed, author=author)
         if report.commits:  # Only include repos with activity
             reports.append(report)
 
